@@ -1,5 +1,5 @@
 import {
-  POSE_PRESETS, buildPlan, postMatches, fetchRandomBatch, postPageUrl, slimPost, DanbooruError,
+  POSE_PRESETS, buildPlan, postMatches, fetchRandomBatch, postPageUrl, slimPost, DanbooruError, resetLearnedTagLimit,
 } from "./danbooru.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -90,6 +90,7 @@ form.addEventListener("change", (e) => {
     });
     return;
   }
+  if (["tagLimit", "login", "apiKey"].includes(e.target.name)) resetLearnedTagLimit();
   settings = readForm();
   save(SETTINGS_KEY, settings);
 });

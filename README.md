@@ -22,7 +22,9 @@ calls Danbooru's public JSON API directly.
 
 Anonymous Danbooru searches are limited to **2 tags**. The app sends the two most selective
 tags with `random=true`, then checks every other filter in the browser against each post's
-tags. If you have a Gold or Platinum account, add your username and API key under
+tags. Danbooru counts `random=true` as a hidden `order:random` tag, so a search can be
+rejected for too many tags. When that happens the app drops the least selective tag, retries,
+and remembers the count that worked. If you have a Gold or Platinum account, add your username and API key under
 *Advanced* and raise the tag limit so Danbooru does more of the filtering.
 
 These tags are **always excluded**: `loli`, `shota`, `child`, `female_child`, `male_child`,

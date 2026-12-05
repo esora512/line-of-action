@@ -97,35 +97,52 @@ export function postMatches(post, plan) {
 
 export class DanbooruError extends Error {}
 
+// Danbooru counts some things we can't see (e.g. random=true becomes order:random)
+// toward the tag limit. When a search is rejected for too many tags, drop the least
+// selective tag and retry; every required tag is still checked locally, so results
+// stay correct. The number that worked is remembered for later visits.
+const MAX_TAGS_KEY = "app.danbooru-max-tags";
+let learnedMax = Number(localStorage.getItem(MAX_TAGS_KEY)) || Infinity;
+
+const isTagLimitError = (status, msg) => status === 422 && /more than \d+ tags/i.test(msg);
+
 export async function fetchRandomBatch(plan, auth = {}) {
-  const params = new URLSearchParams({
-    tags: plan.server.join(" "),
-    limit: "100",
-    random: "true",
-  });
-  if (auth.login && auth.apiKey) {
-    params.set("login", auth.login);
-    params.set("api_key", auth.apiKey);
-  }
-  let res;
-  try {
-    res = await fetch(`${DANBOORU}/posts.json?${params}`, { credentials: "omit" });
-  } catch (e) {
-    throw new DanbooruError("Couldn't reach Danbooru. Check your connection, or whether Danbooru is down.");
-  }
-  if (!res.ok) {
+  let tags = plan.server.slice(0, learnedMax);
+  for (;;) {
+    const params = new URLSearchParams({ tags: tags.join(" "), limit: "100", random: "true" });
+    if (auth.login && auth.apiKey) {
+      params.set("login", auth.login);
+      params.set("api_key", auth.apiKey);
+    }
+    let res;
+    try {
+      res = await fetch(`${DANBOORU}/posts.json?${params}`, { credentials: "omit" });
+    } catch (e) {
+      throw new DanbooruError("Couldn't reach Danbooru. Check your connection, or whether Danbooru is down.");
+    }
+    if (res.ok) {
+      const posts = await res.json();
+      return Array.isArray(posts) ? posts : [];
+    }
     let msg = `Danbooru returned HTTP ${res.status}.`;
     try {
       const body = await res.json();
       if (body && body.message) msg = `Danbooru: ${body.message}`;
     } catch {}
-    if (res.status === 422 && /tags/i.test(msg)) {
-      msg += " Lower the 'tags sent to Danbooru' setting under Advanced.";
+    if (isTagLimitError(res.status, msg) && tags.length > 0) {
+      tags = tags.slice(0, -1);
+      learnedMax = tags.length;
+      try { localStorage.setItem(MAX_TAGS_KEY, String(learnedMax)); } catch {}
+      continue;
     }
     throw new DanbooruError(msg);
   }
-  const posts = await res.json();
-  return Array.isArray(posts) ? posts : [];
+}
+
+// Call when the user changes account/limit settings so we re-probe the real limit.
+export function resetLearnedTagLimit() {
+  learnedMax = Infinity;
+  try { localStorage.removeItem(MAX_TAGS_KEY); } catch {}
 }
 
 export const postPageUrl = (post) => `${DANBOORU}/posts/${post.id}`;
