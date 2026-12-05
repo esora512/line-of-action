@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>Anime Pose Practice</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <!-- ============ SETUP ============ -->
+  <main id="setup" class="view">
+    <header class="setup-header">
+      <h1>Anime Pose Practice</h1>
+      <p class="sub">Timed gesture drawing with random anime poses from Danbooru.</p>
+    </header>
+
+    <form id="settings-form" autocomplete="off">
+      <section class="card">
+        <h2>Subject</h2>
+        <div class="seg" data-name="gender">
+          <label><input type="radio" name="gender" value="female"><span>Female</span></label>
+          <label><input type="radio" name="gender" value="male"><span>Male</span></label>
+          <label><input type="radio" name="gender" value="any"><span>Any</span></label>
+        </div>
+        <label class="check"><input type="checkbox" name="solo"> Solo characters only</label>
+        <label class="check"><input type="checkbox" name="matureOnly"> Mature-tagged adults only <small>(mature_female / mature_male — fewer results)</small></label>
+        <p class="hint">Anything tagged as a child (loli, shota, child, aged_down…) is always excluded.</p>
+      </section>
+
+      <section class="card">
+        <h2>Clothing</h2>
+        <div class="seg" data-name="clothing">
+          <label><input type="radio" name="clothing" value="clothed"><span>Clothed</span></label>
+          <label><input type="radio" name="clothing" value="nude"><span>Nude</span></label>
+          <label><input type="radio" name="clothing" value="any"><span>Any</span></label>
+        </div>
+        <p class="hint">Nude and Any can show adult content (18+). Sex-act tags are always excluded.</p>
+      </section>
+
+      <section class="card">
+        <h2>Poses <small>(pick one or more, mixed randomly)</small></h2>
+        <div id="pose-list" class="chips"></div>
+        <label class="check"><input type="checkbox" name="simpleBackground"> Simple background only <small>(cleaner silhouettes)</small></label>
+      </section>
+
+      <section class="card">
+        <h2>Time per pose</h2>
+        <div class="seg wrap" data-name="interval">
+          <label><input type="radio" name="interval" value="10"><span>10s</span></label>
+          <label><input type="radio" name="interval" value="30"><span>30s</span></label>
+          <label><input type="radio" name="interval" value="60"><span>1m</span></label>
+          <label><input type="radio" name="interval" value="120"><span>2m</span></label>
+          <label><input type="radio" name="interval" value="300"><span>5m</span></label>
+          <label><input type="radio" name="interval" value="600"><span>10m</span></label>
+          <label><input type="radio" name="interval" value="0"><span>No timer</span></label>
+        </div>
+      </section>
+
+      <details class="card">
+        <summary>Advanced</summary>
+        <label class="field">Extra required tags <input type="text" name="includeTags" placeholder="e.g. hand_on_hip arms_up"></label>
+        <label class="field">Extra blacklisted tags <input type="text" name="excludeTags" placeholder="e.g. monochrome chibi"></label>
+        <label class="field">Tags sent to Danbooru per search
+          <select name="tagLimit">
+            <option value="2">2 (free / anonymous)</option>
+            <option value="6">6 (Gold)</option>
+            <option value="12">12 (Platinum)</option>
+          </select>
+        </label>
+        <p class="hint">Extra tags beyond this limit are filtered in your browser instead, which works but is slower for rare combinations.</p>
+        <label class="field">Danbooru username <input type="text" name="login" placeholder="optional"></label>
+        <label class="field">Danbooru API key <input type="password" name="apiKey" placeholder="optional"></label>
+        <p class="hint">Stored only in this browser's local storage and sent only to danbooru.donmai.us.</p>
+      </details>
+
+      <div class="actions">
+        <button type="submit" class="primary big">Start</button>
+        <button type="button" id="open-history-setup" class="ghost">History</button>
+      </div>
+    </form>
+
+    <footer class="foot">
+      Images © their artists, served from <a href="https://danbooru.donmai.us" target="_blank" rel="noopener">Danbooru</a>. Use them for practice; follow the artist link before sharing.
+    </footer>
+  </main>
+
+  <!-- ============ SESSION ============ -->
+  <main id="session" class="view" hidden>
+    <div class="progress"><div id="progress-bar"></div></div>
+    <div class="topbar">
+      <span id="timer" class="timer">0:30</span>
+      <span id="counter" class="counter"></span>
+      <a id="post-link" class="post-link" target="_blank" rel="noopener noreferrer">Danbooru ↗</a>
+    </div>
+
+    <div id="stage" class="stage">
+      <img id="pose-img" alt="Pose reference" referrerpolicy="no-referrer" draggable="false">
+      <div id="stage-msg" class="stage-msg" hidden></div>
+      <div id="paused-badge" class="paused-badge" hidden>Paused</div>
+    </div>
+
+    <nav class="controls">
+      <button id="btn-stop" title="End session (Esc)">✕</button>
+      <button id="btn-prev" title="Previous (←)">⟵</button>
+      <button id="btn-pause" title="Pause / resume (Space)">❚❚</button>
+      <button id="btn-next" title="Next (→)">⟶</button>
+      <button id="btn-flip" title="Flip horizontally (F)">⇋</button>
+      <button id="btn-gray" title="Grayscale (G)" style="font-size:13px">B/W</button>
+      <button id="btn-history" title="History (H)">☰</button>
+    </nav>
+  </main>
+
+  <!-- ============ HISTORY ============ -->
+  <aside id="history" class="drawer" hidden>
+    <div class="drawer-head">
+      <h2>History</h2>
+      <div>
+        <button id="history-clear" class="ghost small">Clear</button>
+        <button id="history-close" class="ghost small">Close</button>
+      </div>
+    </div>
+    <p id="history-empty" class="hint">Nothing here yet.</p>
+    <div id="history-grid" class="history-grid"></div>
+  </aside>
+
+  <!-- ============ AGE GATE ============ -->
+  <dialog id="age-gate">
+    <h2>Adult content</h2>
+    <p>This setting can show nudity. Confirm you are 18 or older.</p>
+    <form method="dialog" class="actions">
+      <button value="no" class="ghost">Cancel</button>
+      <button value="yes" class="primary">I'm 18+</button>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
