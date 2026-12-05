@@ -20,12 +20,11 @@ calls Danbooru's public JSON API directly.
 
 ## How searching works
 
-Anonymous Danbooru searches are limited to **2 tags**. The app sends the two most selective
-tags with `random=true`, then checks every other filter in the browser against each post's
-tags. Danbooru counts `random=true` as a hidden `order:random` tag, so a search can be
-rejected for too many tags. When that happens the app drops the least selective tag, retries,
-and remembers the count that worked. If you have a Gold or Platinum account, add your username and API key under
-*Advanced* and raise the tag limit so Danbooru does more of the filtering.
+Anonymous Danbooru searches are limited to **2 tags**, and the `random:100` tag used for
+random results takes one of them. So the app sends the single most selective tag, then checks
+every other filter in the browser against each post's tags. If you have a Gold or Platinum
+account, add your username and API key under *Advanced* and raise the tag limit so Danbooru
+does more of the filtering.
 
 These tags are **always excluded**: `loli`, `shota`, `child`, `female_child`, `male_child`,
 `toddler`, `aged_down`, `guro`, `comic`, `4koma`, `text_focus`. When nudity is allowed,
@@ -41,6 +40,10 @@ python3 -m http.server 8000
 ```
 
 Then open http://localhost:8000.
+
+**Known issue:** Danbooru's image server (behind Cloudflare) blocks images whose referrer is
+`localhost:<port>` or `127.0.0.1:<port>`, so images may fail locally while searches work.
+The deployed GitHub Pages site is not affected.
 
 ## Deploying to GitHub Pages
 

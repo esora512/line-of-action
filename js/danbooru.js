@@ -67,7 +67,8 @@ export function buildPlan(settings, poseTag) {
   if (settings.solo) required.push("solo");
 
   const unique = [...new Set(required)];
-  const limit = Math.max(1, Number(settings.tagLimit) || 2);
+  // One slot of Danbooru's tag limit goes to the random:N metatag.
+  const limit = Math.max(0, (Number(settings.tagLimit) || 2) - 1);
 
   const excluded = new Set([...HARD_BLACKLIST, ...splitTags(settings.excludeTags)]);
   if (settings.clothing === "clothed") NUDITY_TAGS.forEach((t) => excluded.add(t));
@@ -97,11 +98,10 @@ export function postMatches(post, plan) {
 
 export class DanbooruError extends Error {}
 
-// Danbooru counts some things we can't see (e.g. random=true becomes order:random)
-// toward the tag limit. When a search is rejected for too many tags, drop the least
+// The random:N metatag counts toward Danbooru's tag limit. When a search is rejected for too many tags, drop the least
 // selective tag and retry; every required tag is still checked locally, so results
 // stay correct. The number that worked is remembered for later visits.
-const MAX_TAGS_KEY = "app.danbooru-max-tags";
+const MAX_TAGS_KEY = "app.danbooru-max-tags.v2";
 let learnedMax = Number(localStorage.getItem(MAX_TAGS_KEY)) || Infinity;
 
 const isTagLimitError = (status, msg) => status === 422 && /more than \d+ tags/i.test(msg);
@@ -109,7 +109,9 @@ const isTagLimitError = (status, msg) => status === 422 && /more than \d+ tags/i
 export async function fetchRandomBatch(plan, auth = {}) {
   let tags = plan.server.slice(0, learnedMax);
   for (;;) {
-    const params = new URLSearchParams({ tags: tags.join(" "), limit: "100", random: "true" });
+    // Use the random:N metatag rather than random=true: the latter answers with a
+    // redirect that lacks CORS headers, which Chrome refuses to follow.
+    const params = new URLSearchParams({ tags: [...tags, "random:100"].join(" "), limit: "100" });
     if (auth.login && auth.apiKey) {
       params.set("login", auth.login);
       params.set("api_key", auth.apiKey);
@@ -118,6 +120,14 @@ export async function fetchRandomBatch(plan, auth = {}) {
     try {
       res = await fetch(`${DANBOORU}/posts.json?${params}`, { credentials: "omit" });
     } catch (e) {
+      // Danbooru's error responses lack CORS headers, so a rejected tag count
+      // surfaces as a network error. Retry with fewer tags before giving up.
+      if (tags.length > 0) {
+        tags = tags.slice(0, -1);
+        learnedMax = tags.length;
+        try { localStorage.setItem(MAX_TAGS_KEY, String(learnedMax)); } catch {}
+        continue;
+      }
       throw new DanbooruError("Couldn't reach Danbooru. Check your connection, or whether Danbooru is down.");
     }
     if (res.ok) {
