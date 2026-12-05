@@ -173,6 +173,7 @@ let paused = false;
 let loading = false;
 let timerHandle = null;
 let flip = false;
+let loadFailures = 0;
 let gray = false;
 
 function showView(id) {
@@ -238,12 +239,26 @@ function show() {
   img.classList.add("hidden");
   img.onload = () => {
     loading = false;
+    loadFailures = 0;
     setMessage(null);
     img.classList.remove("hidden");
     resetTimer();
   };
   img.onerror = () => {
+    // Try the original file before giving up on this post.
+    if (post.full && img.src !== post.full) {
+      img.src = post.full;
+      return;
+    }
     loading = false;
+    loadFailures++;
+    if (loadFailures >= 3) {
+      setMessage(
+        `Images aren't loading (${loadFailures} failed in a row), but Danbooru's search works. ` +
+        "The image server may be blocking them. Open your browser's developer tools (F12) → Network, " +
+        "press Next, and check the status of the failed cdn.donmai.us request.", true);
+      return;
+    }
     setMessage("Image failed to load — skipping…");
     setTimeout(next, 800);
   };

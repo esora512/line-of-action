@@ -155,6 +155,7 @@ export function slimPost(post) {
     w: post.image_width,
     h: post.image_height,
     img: post.large_file_url || post.file_url,
+    full: post.file_url || post.large_file_url,
     thumb: post.preview_file_url || post.large_file_url || post.file_url,
     artist: (post.tag_string_artist || "").split(" ").filter(Boolean).join(", "),
   };
