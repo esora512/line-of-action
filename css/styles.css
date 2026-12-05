@@ -240,3 +240,22 @@ dialog {
 }
 dialog::backdrop { background: rgba(0,0,0,.7); }
 dialog h2 { margin-top: 0; }
+
+/* ---------- viewer-window mode ---------- */
+.viewer-panel {
+  position: absolute;
+  text-align: center;
+  max-width: 420px;
+  padding: 0 24px;
+}
+.viewer-panel p:first-child { font-size: 18px; margin-top: 0; }
+body.window-mode #btn-flip, body.window-mode #btn-gray { display: none; }
+body:not(.window-mode) .viewer-panel { display: none; }
+.history-grid a.text-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 13px;
+}

@@ -18,6 +18,18 @@ calls Danbooru's public JSON API directly.
 - **Drawing aids:** flip horizontally (F), grayscale (G), pause (Space / double-click),
   history (H), end session (Esc).
 
+## Viewer window
+
+Danbooru blocks its images from being embedded in other websites, but opening an image
+directly works. So by default the app opens a second **viewer window** (allow pop-ups for
+the site) and shows each pose there, while the timer, Next/Back and history stay in the
+main window. Put the two windows side by side. Flip and grayscale are only available in
+the "On this page" mode, which works only where Danbooru allows embedding.
+
+Other sources were checked: Gelbooru, Safebooru, yande.re, Konachan and Zerochan don't
+allow browser pages on other sites to read their search APIs (no CORS), and Gelbooru also
+blocks embedded images, so a static site can't use them directly.
+
 ## How searching works
 
 Anonymous Danbooru searches are limited to **2 tags**, and the `random:100` tag used for
@@ -41,9 +53,7 @@ python3 -m http.server 8000
 
 Then open http://localhost:8000.
 
-**Known issue:** Danbooru's image server (behind Cloudflare) blocks images whose referrer is
-`localhost:<port>` or `127.0.0.1:<port>`, so images may fail locally while searches work.
-The deployed GitHub Pages site is not affected.
+
 
 ## Deploying to GitHub Pages
 

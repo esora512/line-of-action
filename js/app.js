@@ -16,6 +16,7 @@ const DEFAULTS = {
   simpleBackground: false,
   poses: ["full_body"],
   interval: "30",
+  display: "window",
   includeTags: "",
   excludeTags: "",
   tagLimit: "2",
@@ -175,6 +176,24 @@ let timerHandle = null;
 let flip = false;
 let loadFailures = 0;
 let gray = false;
+let viewer = null; // separate window used in "window" display mode
+
+const windowMode = () => settings.display === "window";
+
+// Danbooru blocks its images from being embedded in other sites, but opening the
+// image itself in a window works. The viewer is a named window we navigate.
+function openViewer() {
+  if (viewer && !viewer.closed) return viewer;
+  const w = Math.round(screen.availWidth / 2);
+  const features = `popup,width=${w},height=${screen.availHeight},left=${screen.availWidth - w},top=0`;
+  viewer = window.open("about:blank", "pose-viewer", features);
+  try {
+    viewer.document.title = "Pose viewer";
+    viewer.document.body.style.cssText = "background:#000;color:#999;font:16px system-ui;display:grid;place-items:center;height:100vh;margin:0";
+    viewer.document.body.textContent = "Finding a pose…";
+  } catch {}
+  return viewer;
+}
 
 function showView(id) {
   $("#setup").hidden = id !== "setup";
@@ -186,6 +205,8 @@ function startSession() {
   idx = -1;
   queue.length = 0;
   paused = false;
+  if (windowMode()) openViewer(); // must happen during the Start click
+  document.body.classList.toggle("window-mode", windowMode());
   showView("session");
   updatePauseUi();
   next();
@@ -195,6 +216,8 @@ function stopSession() {
   clearInterval(timerHandle);
   timerHandle = null;
   img.removeAttribute("src");
+  if (viewer && !viewer.closed) viewer.close();
+  viewer = null;
   showView("setup");
 }
 
@@ -234,6 +257,8 @@ function prev() {
 function show() {
   const post = list[idx];
   if (!post) return;
+  updatePostInfo(post);
+  if (windowMode()) return showInViewer(post);
   loading = true;
   setMessage("Loading…");
   img.classList.add("hidden");
@@ -263,15 +288,48 @@ function show() {
     setTimeout(next, 800);
   };
   img.src = post.img;
+  applyImageFx();
+}
+
+function updatePostInfo(post) {
   const link = $("#post-link");
   link.href = postPageUrl(post);
   link.textContent = `#${post.id}${post.artist ? ` · ${post.artist}` : ""} ↗`;
   $("#counter").textContent = `${idx + 1} / ${list.length}`;
   $("#btn-prev").disabled = idx === 0;
-  applyImageFx();
+}
+
+function showInViewer(post) {
+  loading = false;
+  img.removeAttribute("src");
+  img.classList.add("hidden");
+  if (!viewer || viewer.closed) {
+    // Browsers only allow opening a window in response to a click or key press,
+    // so if the timer advanced while the viewer was closed, wait for the user.
+    if (!paused) togglePause();
+    $("#viewer-panel").hidden = false;
+    $("#viewer-status").textContent = "The viewer window is closed.";
+    return;
+  }
+  viewer.location.href = post.img;
+  $("#viewer-panel").hidden = false;
+  $("#viewer-status").textContent = "Pose is showing in the viewer window.";
+  setMessage(null);
+  resetTimer();
+}
+
+function reopenViewer() {
+  openViewer();
+  if (!viewer) {
+    $("#viewer-status").textContent = "Your browser blocked the viewer window. Allow pop-ups for this site, then try again.";
+    return;
+  }
+  if (paused) togglePause();
+  show();
 }
 
 function setMessage(text, isError = false) {
+  if (text) $("#viewer-panel").hidden = true;
   stageMsg.hidden = !text;
   stageMsg.textContent = text || "";
   stageMsg.classList.toggle("error", isError);
@@ -351,6 +409,7 @@ function openHistory() {
     t.referrerPolicy = "no-referrer";
     t.src = post.thumb;
     t.alt = a.title;
+    t.onerror = () => { t.remove(); a.textContent = `#${post.id}`; a.classList.add("text-tile"); };
     a.appendChild(t);
     grid.appendChild(a);
   }
@@ -368,8 +427,13 @@ $("#history-clear").onclick = () => {
 $("#open-history-setup").onclick = openHistory;
 
 // ---------- controls ----------
-$("#btn-next").onclick = next;
-$("#btn-prev").onclick = prev;
+const withViewer = (fn) => () => {
+  if (windowMode() && (!viewer || viewer.closed)) openViewer();
+  fn();
+};
+$("#btn-next").onclick = withViewer(next);
+$("#btn-prev").onclick = withViewer(prev);
+$("#btn-viewer").onclick = reopenViewer;
 $("#btn-pause").onclick = togglePause;
 $("#btn-stop").onclick = stopSession;
 $("#btn-flip").onclick = () => { flip = !flip; applyImageFx(); };
@@ -384,8 +448,8 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   switch (e.key) {
-    case "ArrowRight": next(); break;
-    case "ArrowLeft": prev(); break;
+    case "ArrowRight": withViewer(next)(); break;
+    case "ArrowLeft": withViewer(prev)(); break;
     case " ": e.preventDefault(); togglePause(); break;
     case "f": $("#btn-flip").click(); break;
     case "g": $("#btn-gray").click(); break;

@@ -57,6 +57,15 @@
         </div>
       </section>
 
+      <section class="card">
+        <h2>Show poses</h2>
+        <div class="seg wrap" data-name="display">
+          <label><input type="radio" name="display" value="window"><span>In a viewer window</span></label>
+          <label><input type="radio" name="display" value="inline"><span>On this page</span></label>
+        </div>
+        <p class="hint">Danbooru blocks its images from appearing inside other sites, so poses open in a second window next to this one. Allow pop-ups for this site if asked. "On this page" only works if Danbooru lets your browser embed them.</p>
+      </section>
+
       <details class="card">
         <summary>Advanced</summary>
         <label class="field">Extra required tags <input type="text" name="includeTags" placeholder="e.g. hand_on_hip arms_up"></label>
@@ -98,6 +107,11 @@
       <img id="pose-img" alt="Pose reference" referrerpolicy="no-referrer" draggable="false">
       <div id="stage-msg" class="stage-msg" hidden></div>
       <div id="paused-badge" class="paused-badge" hidden>Paused</div>
+      <div id="viewer-panel" class="viewer-panel" hidden>
+        <p id="viewer-status"></p>
+        <button id="btn-viewer" type="button">Open / bring back viewer window</button>
+        <p class="hint">Tip: put the viewer next to this window. The timer, Next and Back here control it.</p>
+      </div>
     </div>
 
     <nav class="controls">
