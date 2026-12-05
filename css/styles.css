@@ -166,6 +166,7 @@ button.small { padding: 6px 10px; font-size: 13px; }
 .stage img.hidden { visibility: hidden; }
 .stage-msg {
   position: absolute;
+  white-space: pre-line;
   color: var(--muted);
   padding: 0 24px;
   text-align: center;

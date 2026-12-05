@@ -29,13 +29,24 @@
       </section>
 
       <section class="card">
+        <h2>Sources <small>(searched together; the first to answer is shown first)</small></h2>
+        <div class="chips">
+          <label><input type="checkbox" name="sources" value="danbooru"><span>Danbooru</span></label>
+          <label><input type="checkbox" name="sources" value="gelbooru"><span>Gelbooru</span></label>
+          <label><input type="checkbox" name="sources" value="rule34"><span>Rule34</span></label>
+        </div>
+        <p class="hint">Gelbooru and Rule34 need a free account: add your user ID and API key under Advanced. Both are adult sites (18+). 3D, AI-generated, realistic and furry posts are filtered out on them.</p>
+      </section>
+
+      <section class="card">
         <h2>Clothing</h2>
         <div class="seg" data-name="clothing">
           <label><input type="radio" name="clothing" value="clothed"><span>Clothed</span></label>
+          <label><input type="radio" name="clothing" value="light"><span>Lightly clothed</span></label>
           <label><input type="radio" name="clothing" value="nude"><span>Nude</span></label>
           <label><input type="radio" name="clothing" value="any"><span>Any</span></label>
         </div>
-        <p class="hint">Nude and Any can show adult content (18+). Sex-act tags are always excluded.</p>
+        <p class="hint">Lightly clothed: underwear, swimsuits, lingerie or leotards, with no nudity. Lightly clothed, Nude and Any can show adult content (18+). Sex-act tags are always excluded.</p>
       </section>
 
       <section class="card">
@@ -80,7 +91,11 @@
         <p class="hint">Extra tags beyond this limit are filtered in your browser instead, which works but is slower for rare combinations.</p>
         <label class="field">Danbooru username <input type="text" name="login" placeholder="optional"></label>
         <label class="field">Danbooru API key <input type="password" name="apiKey" placeholder="optional"></label>
-        <p class="hint">Stored only in this browser's local storage and sent only to danbooru.donmai.us.</p>
+        <label class="field">Gelbooru user ID <input type="text" name="gelbooruUser" placeholder="from gelbooru.com → My Account → Options"></label>
+        <label class="field">Gelbooru API key <input type="password" name="gelbooruKey"></label>
+        <label class="field">Rule34 user ID <input type="text" name="r34User" placeholder="from rule34.xxx → My Account → Options"></label>
+        <label class="field">Rule34 API key <input type="password" name="r34Key"></label>
+        <p class="hint">Keys are stored only in this browser's local storage and sent only to the site they belong to.</p>
       </details>
 
       <div class="actions">

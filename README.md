@@ -1,12 +1,27 @@
 # Anime Pose Practice
 
 A static, timed gesture-drawing tool (in the spirit of Line of Action) that serves random
-anime pose references from [Danbooru](https://danbooru.donmai.us). No backend: the browser
-calls Danbooru's public JSON API directly.
+anime pose references from [Danbooru](https://danbooru.donmai.us), and optionally
+[Gelbooru](https://gelbooru.com) and [Rule34](https://rule34.xxx). No backend: the browser
+calls each site's public API directly.
+
+## Sources
+
+All enabled sources are searched at the same time, and the first one to answer supplies
+the first pose; later poses are mixed from all of them.
+
+- **Danbooru** works without an account.
+- **Rule34** needs a free account: copy your user ID and API key from
+  rule34.xxx → My Account → Options into *Advanced*.
+- **Gelbooru** needs the same from gelbooru.com → My Account → Options. Gelbooru may not
+  allow other websites to read its API; if it can't be reached, the app says so.
+
+On Gelbooru and Rule34, 3D, AI-generated, realistic and furry posts are filtered out.
 
 ## Features
 
-- **Filters:** female / male / any, solo only, mature-tagged adults only, clothed / nude / any,
+- **Filters:** female / male / any, solo only, mature-tagged adults only,
+  clothed / lightly clothed (underwear, swimsuits, lingerie, leotards) / nude / any,
   simple background, plus extra required and blacklisted tags.
 - **Pose presets** (mix several and the app picks among them at random): full body, standing,
   sitting, lying, dynamic pose, fighting stance, contrapposto, foreshortening, from behind,
@@ -26,9 +41,8 @@ the site) and shows each pose there, while the timer, Next/Back and history stay
 main window. Put the two windows side by side. Flip and grayscale are only available in
 the "On this page" mode, which works only where Danbooru allows embedding.
 
-Other sources were checked: Gelbooru, Safebooru, yande.re, Konachan and Zerochan don't
-allow browser pages on other sites to read their search APIs (no CORS), and Gelbooru also
-blocks embedded images, so a static site can't use them directly.
+Other sources were checked: Safebooru, yande.re, Konachan and Zerochan don't allow
+browser pages on other sites to read their search APIs (no CORS), so a static site can't use them.
 
 ## How searching works
 

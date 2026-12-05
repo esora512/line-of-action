@@ -1,6 +1,6 @@
 import {
-  POSE_PRESETS, buildPlan, postMatches, fetchRandomBatch, postPageUrl, slimPost, DanbooruError, resetLearnedTagLimit,
-} from "./danbooru.js";
+  POSE_PRESETS, SOURCES, buildPlan, postMatches, pageUrlFor, slimPost, SourceError, resetLearnedTagLimit,
+} from "./sources.js";
 
 const $ = (sel) => document.querySelector(sel);
 const SETTINGS_KEY = "app.settings.v1";
@@ -22,6 +22,11 @@ const DEFAULTS = {
   tagLimit: "2",
   login: "",
   apiKey: "",
+  sources: ["danbooru"],
+  gelbooruUser: "",
+  gelbooruKey: "",
+  r34User: "",
+  r34Key: "",
 };
 
 // ---------- storage ----------
@@ -53,7 +58,7 @@ function fillForm() {
     const els = form.querySelectorAll(`[name="${key}"]`);
     els.forEach((el) => {
       if (el.type === "radio") el.checked = el.value === String(value);
-      else if (el.type === "checkbox" && key === "poses") el.checked = value.includes(el.value);
+      else if (el.type === "checkbox" && Array.isArray(value)) el.checked = value.includes(el.value);
       else if (el.type === "checkbox") el.checked = !!value;
       else el.value = value;
     });
@@ -66,11 +71,12 @@ function readForm() {
   for (const key of Object.keys(DEFAULTS)) {
     const el = form.querySelector(`[name="${key}"]`);
     if (!el) continue;
-    if (key === "poses") s.poses = fd.getAll("poses");
+    if (Array.isArray(DEFAULTS[key])) s[key] = fd.getAll(key);
     else if (el.type === "checkbox") s[key] = fd.has(key);
     else s[key] = fd.get(key) ?? DEFAULTS[key];
   }
   if (!s.poses.length) s.poses = ["any"];
+  if (!s.sources.length) s.sources = ["danbooru"];
   return s;
 }
 
@@ -84,9 +90,15 @@ form.addEventListener("change", (e) => {
       anyBox.checked = false;
     }
   }
-  if (e.target.name === "clothing" && e.target.value !== "clothed") {
+  const adultPick =
+    (e.target.name === "clothing" && e.target.value !== "clothed") ||
+    (e.target.name === "sources" && e.target.value !== "danbooru" && e.target.checked);
+  if (adultPick) {
     confirmAge().then((ok) => {
-      if (!ok) form.querySelector('[name="clothing"][value="clothed"]').checked = true;
+      if (!ok) {
+        if (e.target.name === "clothing") form.querySelector('[name="clothing"][value="clothed"]').checked = true;
+        else e.target.checked = false;
+      }
       settings = readForm(); save(SETTINGS_KEY, settings);
     });
     return;
@@ -113,47 +125,82 @@ form.addEventListener("submit", async (e) => {
   e.preventDefault();
   settings = readForm();
   save(SETTINGS_KEY, settings);
-  if (settings.clothing !== "clothed" && !(await confirmAge())) return;
+  const adult = settings.clothing !== "clothed" || settings.sources.some((id) => id !== "danbooru");
+  if (adult && !(await confirmAge())) return;
   startSession();
 });
 
 // ---------- fetching ----------
+// Every enabled source is searched in parallel and whichever answers first is shown
+// first ("first hit"). Results are mixed into one queue at random positions.
 const queue = [];
-let fetching = null;
+const inflight = new Map(); // source id -> promise
+const sourceErrors = new Map(); // source id -> last error
+const waiters = new Set();
+const QUEUE_PER_SOURCE = 6;
 
-function seenIds() {
-  return new Set(history.map((p) => p.id));
+const postKey = (p) => p.key || `${p.source || "danbooru"}:${p.id}`;
+const enabledSources = () => settings.sources.map((id) => SOURCES[id]).filter(Boolean);
+
+function seenKeys() {
+  const seen = new Set(history.map(postKey));
+  queue.forEach((p) => seen.add(postKey(p)));
+  return seen;
+}
+
+async function searchSource(src) {
+  if (src.needsKey(settings)) {
+    throw new SourceError(`${src.label} needs your user ID and API key (Advanced settings).`);
+  }
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const plan = buildPlan(settings);
+    const posts = await src.fetchBatch(plan, settings);
+    const matches = posts.filter((p) => postMatches(p, plan, src));
+    const seen = seenKeys();
+    const fresh = matches.filter((p) => !seen.has(p.key));
+    // If every match has been seen before, allow repeats instead of failing.
+    const usable = fresh.length ? fresh : matches;
+    if (usable.length) return usable.slice(0, 20);
+  }
+  throw new SourceError(`${src.label}: no matching images found. Try fewer filters or a different pose.`);
 }
 
 function refill() {
-  if (fetching) return fetching;
-  fetching = (async () => {
-    const seen = seenIds();
-    queue.forEach((p) => seen.add(p.id));
-    let emptyRounds = 0;
-    while (queue.length < 4) {
-      const poseId = settings.poses[Math.floor(Math.random() * settings.poses.length)];
-      const pose = POSE_PRESETS.find((p) => p.id === poseId);
-      const plan = buildPlan(settings, pose?.tag ?? null);
-      const posts = await fetchRandomBatch(plan, { login: settings.login, apiKey: settings.apiKey });
-      const fresh = posts.filter((p) => postMatches(p, plan) && !seen.has(p.id));
-      // If every match has been seen before, allow repeats instead of failing.
-      const usable = fresh.length ? fresh : posts.filter((p) => postMatches(p, plan));
-      if (!usable.length) {
-        if (++emptyRounds >= 5) {
-          throw new DanbooruError("No matching images found. Try fewer filters or a different pose.");
-        }
-        continue;
+  for (const src of enabledSources()) {
+    if (inflight.has(src.id)) continue;
+    if (queue.filter((p) => p.source === src.id).length >= QUEUE_PER_SOURCE) continue;
+    if (sourceErrors.has(src.id)) continue; // don't hammer a failing source; cleared per wait
+    const job = searchSource(src)
+      .then((posts) => {
+        sourceErrors.delete(src.id);
+        for (const p of posts) queue.splice(Math.floor(Math.random() * (queue.length + 1)), 0, slimPost(p));
+        preload(queue[0]);
+      })
+      .catch((err) => { sourceErrors.set(src.id, err); })
+      .finally(() => {
+        inflight.delete(src.id);
+        waiters.forEach((w) => w());
+      });
+    inflight.set(src.id, job);
+  }
+}
+
+// Resolves as soon as any source has produced a post; rejects if all sources fail.
+function waitForPost() {
+  sourceErrors.clear();
+  return new Promise((resolve, reject) => {
+    const check = () => {
+      if (queue.length) { waiters.delete(check); return resolve(); }
+      refill();
+      if (!inflight.size) {
+        waiters.delete(check);
+        const msgs = [...sourceErrors.values()].map((e) => e.message);
+        reject(new SourceError(msgs.join("\n") || "No sources selected."));
       }
-      emptyRounds = 0;
-      for (const p of usable.slice(0, 20)) {
-        seen.add(p.id);
-        queue.push(slimPost(p));
-      }
-    }
-    preload(queue[0]);
-  })().finally(() => { fetching = null; });
-  return fetching;
+    };
+    waiters.add(check);
+    check();
+  });
 }
 
 function preload(post) {
@@ -204,6 +251,9 @@ function startSession() {
   list = [];
   idx = -1;
   queue.length = 0;
+  sourceErrors.clear();
+  loadFailures = 0;
+  setMessage(null);
   paused = false;
   if (windowMode()) openViewer(); // must happen during the Start click
   document.body.classList.toggle("window-mode", windowMode());
@@ -230,10 +280,10 @@ async function next() {
     setMessage("Finding a pose…");
     loading = true;
     try {
-      await refill();
+      await waitForPost();
     } catch (err) {
       loading = false;
-      setMessage(err instanceof DanbooruError ? err.message : `Something went wrong: ${err.message}`, true);
+      setMessage(err instanceof SourceError ? err.message : `Something went wrong: ${err.message}`, true);
       return;
     }
   }
@@ -244,7 +294,7 @@ async function next() {
   if (history.length > HISTORY_CAP) history = history.slice(-HISTORY_CAP);
   save(HISTORY_KEY, history);
   show();
-  refill().catch(() => {}); // keep the queue warm in the background
+  refill(); // keep the queue warm in the background
 }
 
 function prev() {
@@ -279,9 +329,9 @@ function show() {
     loadFailures++;
     if (loadFailures >= 3) {
       setMessage(
-        `Images aren't loading (${loadFailures} failed in a row), but Danbooru's search works. ` +
-        "The image server may be blocking them. Open your browser's developer tools (F12) → Network, " +
-        "press Next, and check the status of the failed cdn.donmai.us request.", true);
+        `Images aren't loading (${loadFailures} failed in a row), but searching works. ` +
+        "The site is probably blocking its images from showing on other websites. " +
+        "Switch \"Show poses\" to \"In a viewer window\" in the settings.", true);
       return;
     }
     setMessage("Image failed to load — skipping…");
@@ -293,8 +343,9 @@ function show() {
 
 function updatePostInfo(post) {
   const link = $("#post-link");
-  link.href = postPageUrl(post);
-  link.textContent = `#${post.id}${post.artist ? ` · ${post.artist}` : ""} ↗`;
+  link.href = pageUrlFor(post);
+  const srcLabel = SOURCES[post.source || "danbooru"]?.label || "";
+  link.textContent = `${srcLabel} #${post.id}${post.artist ? ` · ${post.artist}` : ""} ↗`;
   $("#counter").textContent = `${idx + 1} / ${list.length}`;
   $("#btn-prev").disabled = idx === 0;
 }
@@ -400,7 +451,7 @@ function openHistory() {
   $("#history-empty").hidden = history.length > 0;
   for (const post of [...history].reverse()) {
     const a = document.createElement("a");
-    a.href = postPageUrl(post);
+    a.href = pageUrlFor(post);
     a.target = "_blank";
     a.rel = "noopener noreferrer";
     a.title = `#${post.id}${post.artist ? ` by ${post.artist}` : ""}`;
